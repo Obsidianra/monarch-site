@@ -1,0 +1,16 @@
+{
+  "name": "monarch-site",
+  "version": "1.0.0",
+  "description": "The public site is Leonardo's one page agency site. It lives at the root of this repo.",
+  "main": "app.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "start": "node server.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "playwright": "^1.49.0"
+  }
+}
