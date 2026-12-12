@@ -113,7 +113,7 @@
         if (rect.bottom < -100 || rect.top > vh + 100) return;
         var speed = parseFloat(el.getAttribute("data-parallax")) || 0.04;
         var offset = (rect.top + rect.height / 2 - vh / 2) * -speed;
-        el.style.transform = "translate3d(0," + offset.toFixed(2) + "px,0)";
+        el.style.translate = "0 " + offset.toFixed(2) + "px";
       });
       ticking = false;
     };
