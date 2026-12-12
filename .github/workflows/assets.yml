@@ -1,0 +1,149 @@
+name: assets
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: make images
+        shell: bash
+        run: |
+          pip install --quiet pillow
+          mkdir -p public
+          python - <<'PY'
+          from PIL import Image, ImageDraw, ImageFilter
+          import math
+
+          # smaller brand files
+          m = Image.open("mark.png").convert("RGBA")
+          m.resize((128, 128), Image.LANCZOS).save("mark.png", "PNG", optimize=True)
+          l = Image.open("logo.webp").convert("RGBA")
+          l.resize((320, 320), Image.LANCZOS).save("logo.webp", "WEBP", quality=86, method=6)
+
+          # founder placeholder, 4:5
+          W, H = 880, 1100
+          base = Image.new("RGB", (W, H), (13, 10, 6))
+          px = base.load()
+          for y in range(H):
+              t = y / (H - 1)
+              r = int(22 - 13 * t)
+              g = int(15 - 9 * t)
+              b = int(9 - 6 * t)
+              for x in range(W):
+                  px[x, y] = (r, g, b)
+
+          glow = Image.new("L", (W, H), 0)
+          gd = ImageDraw.Draw(glow)
+          gd.ellipse((-260, -360, 660, 560), fill=90)
+          glow = glow.filter(ImageFilter.GaussianBlur(120))
+          gold = Image.new("RGB", (W, H), (201, 161, 90))
+          base = Image.composite(gold, base, glow.point(lambda v: int(v * 0.45)))
+
+          em = Image.new("L", (W, H), 0)
+          ed = ImageDraw.Draw(em)
+          ed.ellipse((220, 250, 660, 690), fill=60)
+          em = em.filter(ImageFilter.GaussianBlur(110))
+          base = Image.composite(Image.new("RGB", (W, H), (227, 196, 140)), base, em.point(lambda v: int(v * 0.30)))
+
+          crown = Image.open("mark.png").convert("RGBA")
+          cw = 260
+          crown = crown.resize((cw, int(crown.height * cw / crown.width)), Image.LANCZOS)
+          crown.putalpha(crown.getchannel("A").point(lambda v: int(v * 0.55)))
+          base = base.convert("RGBA")
+          base.alpha_composite(crown, ((W - crown.width) // 2, 430))
+
+          veil = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+          vd = ImageDraw.Draw(veil)
+          for y in range(H):
+              vd.line([(0, y), (W, y)], fill=(13, 10, 6, int(150 * (y / H) ** 2)))
+          base.alpha_composite(veil)
+
+          base.convert("RGB").save("public/leonardo.jpg", "JPEG", quality=80, optimize=True, progressive=True)
+          print("placeholder ok")
+          PY
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: screenshots
+        shell: bash
+        run: |
+          npm init -y > /dev/null 2>&1
+          npm i --no-audit --no-fund playwright@1.49.0
+          python -m http.server 8080 --directory . &
+          sleep 4
+          node - <<'JS'
+          const { chromium } = require('playwright');
+          const fs = require('fs');
+          (async () => {
+            const browser = await chromium.launch({ channel: 'msedge' });
+            const shots = [
+              { name: 'phone.png', width: 390, height: 844, mobile: true },
+              { name: 'desktop.png', width: 1440, height: 900, mobile: false }
+            ];
+            for (const s of shots) {
+              const ctx = await browser.newContext({
+                viewport: { width: s.width, height: s.height },
+                deviceScaleFactor: 1,
+                isMobile: s.mobile,
+                hasTouch: s.mobile
+              });
+              const page = await ctx.newPage();
+              page.on('console', m => { if (m.type() === 'error') console.log('CONSOLE ERROR', m.text()); });
+              await page.goto('http://127.0.0.1:8080/', { waitUntil: 'networkidle' });
+              const h = await page.evaluate(() => document.body.scrollHeight);
+              for (let y = 0; y < h; y += 400) {
+                await page.evaluate(v => window.scrollTo(0, v), y);
+                await page.waitForTimeout(60);
+              }
+              await page.waitForTimeout(1000);
+              await page.evaluate(() => window.scrollTo(0, 0));
+              await page.waitForTimeout(700);
+              const path = 'screenshots/' + s.name;
+              await page.screenshot({ path, fullPage: true });
+              console.log(s.name, fs.statSync(path).size);
+              await ctx.close();
+            }
+            await browser.close();
+          })();
+          JS
+
+      - name: shrink screenshots
+        shell: bash
+        run: |
+          python - <<'PY'
+          from PIL import Image
+          import os
+          for name in ("phone.png", "desktop.png"):
+              p = os.path.join("screenshots", name)
+              size = os.path.getsize(p)
+              if size > 950000:
+                  im = Image.open(p).convert("RGB")
+                  im.quantize(colors=256, method=Image.MEDIANCUT, dither=Image.FLOYDSTEINBERG).save(p, "PNG", optimize=True)
+                  print(name, size, "->", os.path.getsize(p))
+              else:
+                  print(name, size, "kept")
+          PY
+
+      - name: commit
+        shell: bash
+        run: |
+          git config user.name "monarch site"
+          git config user.email "site@users.noreply.github.com"
+          rm -f .github/workflows/assets.yml
+          git add -A
+          git commit -m "Add founder placeholder, lighter brand files, fresh screenshots"
+          git push
