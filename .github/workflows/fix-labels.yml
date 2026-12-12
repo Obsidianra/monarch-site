@@ -1,0 +1,39 @@
+name: Put the step labels on their own line
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Patch the two pages
+        run: |
+          set -euo pipefail
+          python3 <<'PY'
+          pairs = [
+              ('index.html',
+               '.plan .amt small{font-size:20px;color:var(--muted);font-weight:400;letter-spacing:0;margin-left:4px}',
+               '.plan .amt small{display:block;font-size:20px;color:var(--muted);font-weight:400;letter-spacing:0;margin:8px 0 0}'),
+              ('one-pager.html',
+               '.pack .amt small{font-family:var(--sans);font-weight:400;font-size:14px;letter-spacing:0;color:#CBBB9F;margin-left:6px}',
+               '.pack .amt small{display:block;font-family:var(--sans);font-weight:400;font-size:14px;letter-spacing:0;color:#CBBB9F;margin:6px 0 0}'),
+          ]
+          for path, old, new in pairs:
+              s = open(path, encoding='utf-8').read()
+              assert s.count(old) == 1, path
+              open(path, 'w', encoding='utf-8').write(s.replace(old, new))
+          PY
+      - name: Commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git rm --quiet .github/workflows/fix-labels.yml
+          git add index.html one-pager.html
+          git commit -m "Keep the pricing step labels on their own line"
+          git push
