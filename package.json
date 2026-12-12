@@ -1,0 +1,9 @@
+{
+  "name": "monarch-site",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Monarch static site. No build step.",
+  "scripts": {
+    "start": "node server.js"
+  }
+}
